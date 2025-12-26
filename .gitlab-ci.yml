@@ -1,0 +1,105 @@
+# .gitlab-ci.yml (sur la branche new-ci-test)
+
+stages:
+  - test
+  - sonar_analysis
+  - build_image 
+  - build_latex
+  - deploy
+
+# Define variables for easy maintenance and tagging
+variables:
+  # The path to your image in the GitLab Container Registry
+  # $CI_REGISTRY is automatically defined (e.g., registry.gitlab.com/your-group/your-project)
+  # tweetoscope-app is the image name you used in your Docker Compose
+  CONTAINER_IMAGE: $CI_REGISTRY_IMAGE/tweetoscope-app
+  # Use the commit SHA as the unique image tag
+  IMAGE_TAG: $CI_COMMIT_SHA
+
+image: maven:3.9.5-eclipse-temurin-17
+
+test:
+  stage: test
+  tags: 
+    - docker
+  cache:
+    paths:
+      - ".m2/repository"
+
+  script: 
+    - mvn test 
+  artifacts:
+    when: always 
+    reports:
+      junit:
+        - target/surefire-reports/TEST-SizeTweetFilterTest.xml
+
+  only : 
+    - master
+
+sonarcloud_analysis:
+  stage: sonar_analysis
+  tags: 
+    - docker
+  script:
+    - mvn verify org.sonarsource.scanner.maven:sonar-maven-plugin:sonar -Dsonar.projectKey=hugoetvalouetpierre_kafka -Dsonar.branch.name=master
+# New job for building and pushing the Docker image
+docker_build:
+  stage: build_image
+  # Use the Docker image for building and pushing
+  dependencies:
+    - package_build
+  tags:
+    - docker
+  
+  image: 
+      name: gcr.io/kaniko-project/executor:v1.9.0-debug
+      entrypoint: [""]
+  
+  
+  script:
+    # 1. Login to the GitLab Container Registry
+    # $CI_REGISTRY_USER, $CI_REGISTRY_PASSWORD, and $CI_REGISTRY are pre-defined by GitLab CI
+    - /kaniko/executor --context "${CI_PROJECT_DIR}" --dockerfile "${CI_PROJECT_DIR}/Dockerfile" --destination "${CI_REGISTRY_IMAGE}/tweetoscope-app:latest" --cleanup
+    
+
+
+  only:
+    - master
+  # Ensure the test stage passed before building the image
+  dependencies:
+    - test
+
+latex_build:
+  stage: build_latex
+  image: texlive/texlive:latest
+  tags: 
+    - docker
+  script:
+    #compilation du latex
+    - latexmk -pdf -interaction=nonstopmode main.tex
+    - mkdir -p public
+    - mv main.pdf public/document.pdf
+    
+  artifacts:
+    paths:
+      - public
+    
+
+  only:
+    - master
+
+pages:
+  stage: deploy
+  image: alpine:latest
+  
+  script:
+    - echo "Déploiement sur Pages..."
+    
+  artifacts:
+    paths:
+      - public
+  
+
+  only:
+    - master

@@ -1,0 +1,19 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: topics-init
+spec:
+  template:
+    spec:
+      restartPolicy: OnFailure
+      containers:
+        - name: topics
+          image: confluentinc/cp-kafka:7.6.1
+          command: ["bash","-lc"]
+          args:
+            - |
+              set -e
+              kafka-topics --bootstrap-server kafka:9092 --create --if-not-exists --topic tweets.raw      --partitions 3 --replication-factor 1
+              kafka-topics --bootstrap-server kafka:9092 --create --if-not-exists --topic tweets.filtered --partitions 3 --replication-factor 1
+              kafka-topics --bootstrap-server kafka:9092 --create --if-not-exists --topic hashtags       --partitions 3 --replication-factor 1
+              kafka-topics --bootstrap-server kafka:9092 --create --if-not-exists --topic counts         --partitions 3 --replication-factor 1

@@ -1,0 +1,83 @@
+services:
+  kafka:
+    image: confluentinc/cp-kafka:7.6.1
+    container_name: kafka
+    environment:
+      - KAFKA_NODE_ID=1
+      - KAFKA_PROCESS_ROLES=controller,broker
+      - KAFKA_LISTENERS=PLAINTEXT://:9092,CONTROLLER://:9093
+      - KAFKA_ADVERTISED_LISTENERS=PLAINTEXT://kafka:9092
+      - KAFKA_CONTROLLER_LISTENER_NAMES=CONTROLLER
+      - KAFKA_CONTROLLER_QUORUM_VOTERS=1@kafka:9093
+      - KAFKA_INTER_BROKER_LISTENER_NAME=PLAINTEXT
+      - CLUSTER_ID=MkU3OEVBNTcwNTJENDM2Qk         # pour cp-kafka c’est 'CLUSTER_ID'
+      - KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR=1  # single-node
+    ports:
+      - "9092:9092"
+    healthcheck:
+      test: ["CMD","bash","-lc","kafka-topics --bootstrap-server kafka:9092 --list >/dev/null 2>&1"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+
+
+  topics-init:
+    image: confluentinc/cp-kafka:7.6.1
+    depends_on:
+      kafka:
+        condition: service_healthy
+    entrypoint: []
+    command:
+      - bash
+      - -lc
+      - |
+        set -e
+        kafka-topics --bootstrap-server kafka:9092 --create --if-not-exists --topic tweets.raw      --partitions 3 --replication-factor 1
+        kafka-topics --bootstrap-server kafka:9092 --create --if-not-exists --topic tweets.filtered --partitions 3 --replication-factor 1
+        kafka-topics --bootstrap-server kafka:9092 --create --if-not-exists --topic hashtags       --partitions 3 --replication-factor 1
+        kafka-topics --bootstrap-server kafka:9092 --create --if-not-exists --topic counts         --partitions 3 --replication-factor 1
+    restart: "no"
+
+
+
+  app-base:
+    build: .
+    image: tweetoscope-app:latest
+    depends_on:
+      kafka:
+        condition: service_healthy
+      topics-init:
+        condition: service_completed_successfully
+    environment:
+      - BOOTSTRAP=kafka:9092
+      
+  replayer:
+    image: tweetoscope-app:latest
+    depends_on: [app-base]
+    command: ["java","-cp","/app/app.jar:/app/dependency/*","tweetoscope.kafka.ReplayerProducer","/data/largeTestBase.txt"]
+    environment: [ "BOOTSTRAP=kafka:9092" ]
+
+  filter:
+    image: tweetoscope-app:latest
+    depends_on: [app-base]
+    command: ["java","-cp","/app/app.jar:/app/dependency/*","tweetoscope.kafka.FilterService"]
+    environment: [ "BOOTSTRAP=kafka:9092" ]
+
+  extractor:
+    image: tweetoscope-app:latest
+    depends_on: [app-base]
+    command: ["java","-cp","/app/app.jar:/app/dependency/*","tweetoscope.kafka.ExtractorService"]
+    environment: [ "BOOTSTRAP=kafka:9092" ]
+
+  counter:
+    image: tweetoscope-app:latest
+    depends_on: [app-base]
+    command: ["java","-cp","/app/app.jar:/app/dependency/*","tweetoscope.kafka.CounterStreams"]
+    environment: [ "BOOTSTRAP=kafka:9092" ]
+
+  visualizer:
+    image: tweetoscope-app:latest
+    depends_on: [app-base]
+    command: ["java","-cp","/app/app.jar:/app/dependency/*","tweetoscope.kafka.VisualizerService"]
+    environment: [ "BOOTSTRAP=kafka:9092" ]

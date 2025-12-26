@@ -1,0 +1,18 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: replayer
+spec:
+  backoffLimit: 0
+  ttlSecondsAfterFinished: 600
+  template:
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: app
+          image: valentincentrale/tweetoscope-app:latest
+          imagePullPolicy: Always
+          env:
+            - name: BOOTSTRAP
+              valueFrom: { configMapKeyRef: { name: app-config, key: BOOTSTRAP } }
+          command: ["java","-cp","/app/app.jar:/app/dependency/*","tweetoscope.kafka.ReplayerProducer","/data/largeTestBase.txt"]

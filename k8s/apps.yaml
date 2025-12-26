@@ -1,0 +1,82 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: app-config
+data:
+  BOOTSTRAP: "kafka:9092"
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: filter
+spec:
+  replicas: 2
+  selector: { matchLabels: { app: filter } }
+  template:
+    metadata: { labels: { app: filter } }
+    spec:
+      containers:
+        - name: app
+          image: valentincentrale/tweetoscope-app:latest
+          imagePullPolicy: Always
+          env:
+            - name: BOOTSTRAP
+              valueFrom: { configMapKeyRef: { name: app-config, key: BOOTSTRAP } }
+          command: ["java","-cp","/app/app.jar:/app/dependency/*","tweetoscope.kafka.FilterService"]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: extractor
+spec:
+  replicas: 2
+  selector: { matchLabels: { app: extractor } }
+  template:
+    metadata: { labels: { app: extractor } }
+    spec:
+      containers:
+        - name: app
+          image: valentincentrale/tweetoscope-app:latest
+          imagePullPolicy: Always
+          env:
+            - name: BOOTSTRAP
+              valueFrom: { configMapKeyRef: { name: app-config, key: BOOTSTRAP } }
+          command: ["java","-cp","/app/app.jar:/app/dependency/*","tweetoscope.kafka.ExtractorService"]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: counter
+spec:
+  replicas: 2
+  selector: { matchLabels: { app: counter } }
+  template:
+    metadata: { labels: { app: counter } }
+    spec:
+      containers:
+        - name: app
+          image: valentincentrale/tweetoscope-app:latest
+          imagePullPolicy: Always
+          env:
+            - name: BOOTSTRAP
+              valueFrom: { configMapKeyRef: { name: app-config, key: BOOTSTRAP } }
+          command: ["java","-cp","/app/app.jar:/app/dependency/*","tweetoscope.kafka.CounterStreams"]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: visualizer
+spec:
+  replicas: 1
+  selector: { matchLabels: { app: visualizer } }
+  template:
+    metadata: { labels: { app: visualizer } }
+    spec:
+      containers:
+        - name: app
+          image: valentincentrale/tweetoscope-app:latest
+          imagePullPolicy: Always
+          env:
+            - name: BOOTSTRAP
+              valueFrom: { configMapKeyRef: { name: app-config, key: BOOTSTRAP } }
+          command: ["java","-cp","/app/app.jar:/app/dependency/*","tweetoscope.kafka.VisualizerService"]
